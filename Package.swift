@@ -2,13 +2,13 @@
 import PackageDescription
 
 let package = Package(
-    name: "HugoAccount",
+    name: "HugoSubscription",
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
-        .library(name: "HugoAccount", targets: ["HugoAccount"])
+        .library(name: "HugoSubscription", targets: ["HugoSubscription"])
     ],
     targets: [
-        .target(name: "HugoAccount", path: "Sources/HugoAccount", resources: [.process("Resources")]),
-        .testTarget(name: "HugoAccountTests", dependencies: ["HugoAccount"], path: "Tests/HugoAccountTests")
+        .target(name: "HugoSubscription", path: "Sources/HugoSubscription", resources: [.process("Resources")]),
+        .testTarget(name: "HugoSubscriptionTests", dependencies: ["HugoSubscription"], path: "Tests/HugoSubscriptionTests")
     ]
 )

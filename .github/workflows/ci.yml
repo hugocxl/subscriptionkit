@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: accountkit-ci-${{ github.ref }}
+  group: subscriptionkit-ci-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:

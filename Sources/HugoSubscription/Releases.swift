@@ -33,7 +33,7 @@ public struct AppRelease: Codable, Equatable, Sendable {
     }
 }
 
-extension HugoAccount {
+extension HugoSubscription {
     /// Public facts about the newest release of `app` (its id on hugocxl.com, e.g. "filmatte").
     public func latestRelease(app: String) async throws -> AppRelease {
         try await send("GET", "v1/apps/\(app)/latest", body: nil as [String: String]?, authorized: false)
@@ -41,16 +41,16 @@ extension HugoAccount {
 
     /// Downloads the newest installer to a temporary file. Needs an active subscription.
     public func downloadLatest(app: String) async throws -> URL {
-        guard let token = await keychain.load() else { throw AccountError.signedOut }
+        guard let token = await keychain.load() else { throw SubscriptionError.signedOut }
         var request = URLRequest(url: configuration.apiBase.appending(path: "v1/downloads/\(app)"))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
         let (file, response) = try await URLSession.shared.download(for: request, delegate: DropAuthorizationOnRedirect())
-        guard let http = response as? HTTPURLResponse else { throw AccountError.invalidResponse }
+        guard let http = response as? HTTPURLResponse else { throw SubscriptionError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
-            if http.statusCode == 401 { throw AccountError.signedOut }
+            if http.statusCode == 401 { throw SubscriptionError.signedOut }
             let data = (try? Data(contentsOf: file)) ?? Data()
             let error = try? JSONDecoder().decode(ErrorResponse.self, from: data)
-            throw AccountError.server(code: error?.error ?? "http_\(http.statusCode)", message: error?.message)
+            throw SubscriptionError.server(code: error?.error ?? "http_\(http.statusCode)", message: error?.message)
         }
         return file
     }

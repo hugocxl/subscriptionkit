@@ -10,18 +10,18 @@ import UIKit
 /// One account and one subscription across every hugocxl.com app.
 ///
 /// ```swift
-/// let account = HugoAccount(configuration: .init(callbackScheme: "com.hugocxl.filmatte"))
-/// try await account.signInWithWeb()   // Mac apps
-/// account.isSubscribed                // gate paid features
+/// let subscription = HugoSubscription(configuration: .init(callbackScheme: "com.hugocxl.filmatte"))
+/// try await subscription.signInWithWeb()   // Mac apps
+/// subscription.isSubscribed                // gate paid features
 /// ```
 @MainActor
 @Observable
-public final class HugoAccount {
+public final class HugoSubscription {
     public struct Configuration: Sendable {
         public var apiBase: URL
         /// Opened for subscribing and billing outside the App Store.
-        public var accountPage: URL
-        /// URL scheme registered by the app; the server must list `<scheme>://account`.
+        public var subscriptionPage: URL
+        /// URL scheme registered by the app; the server must list `<scheme>://subscription`.
         public var callbackScheme: String
         /// How long the last confirmed subscription keeps working without reaching the server.
         public var offlineGrace: TimeInterval
@@ -30,24 +30,24 @@ public final class HugoAccount {
 
         public init(
             apiBase: URL = URL(string: "https://api.hugocxl.com")!,
-            accountPage: URL = URL(string: "https://hugocxl.com/account")!,
+            subscriptionPage: URL = URL(string: "https://hugocxl.com/subscription")!,
             callbackScheme: String,
             offlineGrace: TimeInterval = 14 * 86_400,
             storageKey: String? = nil
         ) {
             self.apiBase = apiBase
-            self.accountPage = accountPage
+            self.subscriptionPage = subscriptionPage
             self.callbackScheme = callbackScheme
             self.offlineGrace = offlineGrace
-            self.storageKey = storageKey ?? "\(Bundle.main.bundleIdentifier ?? "app").hugo-account"
+            self.storageKey = storageKey ?? "\(Bundle.main.bundleIdentifier ?? "app").hugo-subscription"
         }
     }
 
     public let configuration: Configuration
-    public private(set) var user: AccountUser?
+    public private(set) var user: SubscriptionUser?
     public private(set) var entitlement: Entitlement = .none
     public private(set) var isRefreshing = false
-    public private(set) var lastError: AccountError?
+    public private(set) var lastError: SubscriptionError?
 
     private var verifiedAt: Date?
     /// Bumped whenever a session is stored, so a check that started earlier never clears a newer sign-in.
@@ -64,7 +64,7 @@ public final class HugoAccount {
         // The cache and the keychain token are written and cleared together, so the cache alone
         // says who is signed in. Reading the keychain here would block the main thread at launch.
         if let data = defaults.data(forKey: cacheKey),
-           let cached = try? JSONDecoder.account.decode(CachedState.self, from: data)
+           let cached = try? JSONDecoder.subscription.decode(CachedState.self, from: data)
         {
             user = cached.user
             entitlement = cached.entitlement
@@ -85,7 +85,7 @@ public final class HugoAccount {
     public var manageURL: URL {
         entitlement.source == .appstore
             ? URL(string: "https://apps.apple.com/account/subscriptions")!
-            : configuration.accountPage
+            : configuration.subscriptionPage
     }
 
     // MARK: Sign in
@@ -97,16 +97,16 @@ public final class HugoAccount {
             url: configuration.apiBase.appending(path: "v1/auth/apple/start"), resolvingAgainstBaseURL: false)!
         components.queryItems = [
             .init(name: "client", value: "app"),
-            .init(name: "redirect_uri", value: "\(configuration.callbackScheme)://account"),
+            .init(name: "redirect_uri", value: "\(configuration.callbackScheme)://subscription"),
             .init(name: "code_challenge", value: PKCE.challenge(for: verifier)),
             .init(name: "code_challenge_method", value: "S256"),
         ]
         let callback = try await WebAuthentication.start(url: components.url!, scheme: configuration.callbackScheme)
         let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
         if let error = items.first(where: { $0.name == "error" })?.value {
-            throw error == "user_cancelled_authorize" ? AccountError.cancelled : AccountError.server(code: error, message: nil)
+            throw error == "user_cancelled_authorize" ? SubscriptionError.cancelled : SubscriptionError.server(code: error, message: nil)
         }
-        guard let code = items.first(where: { $0.name == "code" })?.value else { throw AccountError.invalidResponse }
+        guard let code = items.first(where: { $0.name == "code" })?.value else { throw SubscriptionError.invalidResponse }
         let token: TokenResponse = try await send(
             "POST", "v1/auth/token", body: ["code": code, "code_verifier": verifier], authorized: false)
         store(token.token)
@@ -122,7 +122,7 @@ public final class HugoAccount {
 
     /// Finishes a native Sign in with Apple (SignInWithAppleButton) on iOS.
     public func signIn(identityToken: Data, nonce: String) async throws {
-        guard let token = String(data: identityToken, encoding: .utf8) else { throw AccountError.invalidResponse }
+        guard let token = String(data: identityToken, encoding: .utf8) else { throw SubscriptionError.invalidResponse }
         let response: TokenResponse = try await send(
             "POST", "v1/auth/apple/native", body: ["identity_token": token, "nonce": nonce], authorized: false)
         store(response.token)
@@ -155,10 +155,10 @@ public final class HugoAccount {
             let me: MeResponse = try await send("GET", "v1/me", body: nil as [String: String]?)
             apply(me)
             lastError = nil
-        } catch AccountError.signedOut {
+        } catch SubscriptionError.signedOut {
             if generation == sessionGeneration { clear() }
-            throw AccountError.signedOut
-        } catch let error as AccountError {
+            throw SubscriptionError.signedOut
+        } catch let error as SubscriptionError {
             lastError = error
             throw error
         }
@@ -169,7 +169,7 @@ public final class HugoAccount {
         entitlement = me.entitlement
         verifiedAt = .now
         let cached = CachedState(user: me.user, entitlement: me.entitlement, verifiedAt: .now)
-        if let data = try? JSONEncoder.account.encode(cached) { defaults.set(data, forKey: cacheKey) }
+        if let data = try? JSONEncoder.subscription.encode(cached) { defaults.set(data, forKey: cacheKey) }
     }
 
     private func store(_ token: String) {
@@ -198,7 +198,7 @@ public final class HugoAccount {
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "accept")
         if authorized {
-            guard let token = await keychain.load() else { throw AccountError.signedOut }
+            guard let token = await keychain.load() else { throw SubscriptionError.signedOut }
             request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
         }
         if let body {
@@ -206,17 +206,17 @@ public final class HugoAccount {
             request.httpBody = try JSONEncoder().encode(body)
         }
         let (data, response) = try await session.data(for: request)
-        guard let http = response as? HTTPURLResponse else { throw AccountError.invalidResponse }
+        guard let http = response as? HTTPURLResponse else { throw SubscriptionError.invalidResponse }
         guard (200..<300).contains(http.statusCode) else {
-            if http.statusCode == 401 { throw AccountError.signedOut }
+            if http.statusCode == 401 { throw SubscriptionError.signedOut }
             let error = try? JSONDecoder().decode(ErrorResponse.self, from: data)
-            throw AccountError.server(code: error?.error ?? "http_\(http.statusCode)", message: error?.message)
+            throw SubscriptionError.server(code: error?.error ?? "http_\(http.statusCode)", message: error?.message)
         }
         if Response.self == EmptyResponse.self { return EmptyResponse() as! Response }
         do {
-            return try JSONDecoder.account.decode(Response.self, from: data)
+            return try JSONDecoder.subscription.decode(Response.self, from: data)
         } catch {
-            throw AccountError.invalidResponse
+            throw SubscriptionError.invalidResponse
         }
     }
 }
@@ -230,14 +230,14 @@ private enum WebAuthentication {
                 if let url {
                     continuation.resume(returning: url)
                 } else if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
-                    continuation.resume(throwing: AccountError.cancelled)
+                    continuation.resume(throwing: SubscriptionError.cancelled)
                 } else {
-                    continuation.resume(throwing: error ?? AccountError.invalidResponse)
+                    continuation.resume(throwing: error ?? SubscriptionError.invalidResponse)
                 }
             }
             session.presentationContextProvider = provider
             session.prefersEphemeralWebBrowserSession = false
-            if !session.start() { continuation.resume(throwing: AccountError.invalidResponse) }
+            if !session.start() { continuation.resume(throwing: SubscriptionError.invalidResponse) }
             Self.retained = (session, provider)
         }
     }

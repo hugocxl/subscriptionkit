@@ -5,8 +5,8 @@ import SwiftUI
 /// subscription includes.
 ///
 /// ```swift
-/// SubscriptionGate(account: account, app: .filmatte) {
-///     SettingsLink { Text("Account Settings…") }
+/// SubscriptionGate(subscription: subscription, app: .filmatte) {
+///     SettingsLink { Text("Subscription Settings…") }
 /// }
 /// ```
 ///
@@ -83,28 +83,28 @@ public struct SubscriptionGate<Actions: View, Footer: View>: View {
 
 extension SubscriptionGate where Actions == SubscriptionGateActions {
     /// The gate with the Mac's actions: Subscribe on the website, Sign in with Apple, re-check.
-    public init(account: HugoAccount, app: HugoApp, @ViewBuilder footer: () -> Footer) {
-        self.init(app: app, actions: { SubscriptionGateActions(account: account, app: app) }, footer: footer)
+    public init(subscription: HugoSubscription, app: HugoApp, @ViewBuilder footer: () -> Footer) {
+        self.init(app: app, actions: { SubscriptionGateActions(subscription: subscription, app: app) }, footer: footer)
     }
 }
 
 extension SubscriptionGate where Actions == SubscriptionGateActions, Footer == EmptyView {
-    public init(account: HugoAccount, app: HugoApp) {
-        self.init(account: account, app: app) { EmptyView() }
+    public init(subscription: HugoSubscription, app: HugoApp) {
+        self.init(subscription: subscription, app: app) { EmptyView() }
     }
 }
 
 /// Subscribe on the website, Sign in with Apple, and a re-check for after subscribing, with who
 /// is signed in or what went wrong underneath.
 public struct SubscriptionGateActions: View {
-    private let account: HugoAccount
+    private let subscription: HugoSubscription
     private let app: HugoApp
     @Environment(\.openURL) private var openURL
     @State private var isWorking = false
     @State private var message: String?
 
-    public init(account: HugoAccount, app: HugoApp) {
-        self.account = account
+    public init(subscription: HugoSubscription, app: HugoApp) {
+        self.subscription = subscription
         self.app = app
     }
 
@@ -112,33 +112,33 @@ public struct SubscriptionGateActions: View {
         VStack(spacing: 12) {
             GateButtons {
                 Button {
-                    openURL(account.configuration.accountPage)
+                    openURL(subscription.configuration.subscriptionPage)
                 } label: {
                     Text("Subscribe").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
-                if account.isSignedIn {
+                if subscription.isSignedIn {
                     Button {
                         run {
-                            try await account.refresh()
-                            if !account.isSubscribed { message = "This account has no active subscription yet." }
+                            try await subscription.refresh()
+                            if !subscription.isSubscribed { message = "This account has no active subscription yet." }
                         }
                     } label: {
                         Text("Check Again").frame(maxWidth: .infinity)
                     }
                 } else {
                     Button {
-                        run { try await account.signInWithWeb() }
+                        run { try await subscription.signInWithWeb() }
                     } label: {
                         Label("Sign in with Apple", systemImage: "apple.logo").frame(maxWidth: .infinity)
                     }
                 }
             }
-            .disabled(isWorking || account.isRefreshing)
+            .disabled(isWorking || subscription.isRefreshing)
             GateStatus(
                 message: message,
-                status: Self.status(email: account.user?.email, isSignedIn: account.isSignedIn, app: app))
+                status: Self.status(email: subscription.user?.email, isSignedIn: subscription.isSignedIn, app: app))
         }
     }
 
@@ -197,7 +197,7 @@ struct GateStatus: View {
 
 /// What the gate says about an error; nil when the person cancelled.
 func gateMessage(for error: any Error) -> String? {
-    if error as? AccountError == .cancelled { return nil }
+    if error as? SubscriptionError == .cancelled { return nil }
     if error is URLError { return "hugocxl.com can't be reached right now. Try again later." }
     return error.localizedDescription
 }

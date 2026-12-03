@@ -1,6 +1,6 @@
 import Foundation
 
-public struct AccountUser: Codable, Equatable, Sendable {
+public struct SubscriptionUser: Codable, Equatable, Sendable {
     public let id: String
     public let email: String?
 }
@@ -27,7 +27,7 @@ public struct Entitlement: Codable, Equatable, Sendable {
 }
 
 struct MeResponse: Codable, Sendable {
-    let user: AccountUser
+    let user: SubscriptionUser
     let entitlement: Entitlement
 }
 
@@ -40,7 +40,7 @@ struct ErrorResponse: Codable, Sendable {
     let message: String?
 }
 
-public enum AccountError: LocalizedError, Equatable {
+public enum SubscriptionError: LocalizedError, Equatable {
     case signedOut
     case cancelled
     case server(code: String, message: String?)
@@ -51,14 +51,14 @@ public enum AccountError: LocalizedError, Equatable {
         case .signedOut: "You're signed out."
         case .cancelled: "Sign-in was cancelled."
         case .server(_, let message): message ?? "Something went wrong. Try again."
-        case .invalidResponse: "The account service sent an unexpected response."
+        case .invalidResponse: "The subscription service sent an unexpected response."
         }
     }
 }
 
 /// The last account state the server confirmed, kept so apps keep working offline.
 struct CachedState: Codable, Equatable {
-    var user: AccountUser
+    var user: SubscriptionUser
     var entitlement: Entitlement
     var verifiedAt: Date
 
@@ -73,8 +73,8 @@ struct CachedState: Codable, Equatable {
 }
 
 extension JSONEncoder {
-    /// Writes dates the way the server sends them, so `JSONDecoder.account` reads the cache back.
-    static let account: JSONEncoder = {
+    /// Writes dates the way the server sends them, so `JSONDecoder.subscription` reads the cache back.
+    static let subscription: JSONEncoder = {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .custom { date, encoder in
             let formatter = ISO8601DateFormatter()
@@ -87,11 +87,11 @@ extension JSONEncoder {
 }
 
 extension JSONDecoder {
-    static let account: JSONDecoder = {
+    static let subscription: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
-            // Caches written by accountkit before ISO dates stored seconds since 2001.
+            // Caches written before ISO dates stored seconds since 2001.
             if let seconds = try? container.decode(Double.self) { return Date(timeIntervalSinceReferenceDate: seconds) }
             let string = try container.decode(String.self)
             let formatter = ISO8601DateFormatter()

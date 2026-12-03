@@ -7,11 +7,11 @@ import SwiftUI
 ///
 /// ```swift
 /// SubscriptionGate(app: .superroutine, price: nil) {
-///     SubscriptionGateStoreActions(account: account, app: .superroutine, productIDs: [monthly, yearly])
+///     SubscriptionGateStoreActions(subscription: subscription, app: .superroutine, productIDs: [monthly, yearly])
 /// } footer: { … Terms and Privacy … }
 /// ```
 public struct SubscriptionGateStoreActions: View {
-    private let account: HugoAccount
+    private let subscription: HugoSubscription
     private let app: HugoApp
     private let productIDs: [String]
     @Environment(\.openURL) private var openURL
@@ -24,19 +24,19 @@ public struct SubscriptionGateStoreActions: View {
 
     /// - Parameter productIDs: The app's products in the hugocxl.com subscription group; the
     ///   last one is selected first.
-    public init(account: HugoAccount, app: HugoApp, productIDs: [String]) {
-        self.account = account
+    public init(subscription: HugoSubscription, app: HugoApp, productIDs: [String]) {
+        self.subscription = subscription
         self.app = app
         self.productIDs = productIDs
     }
 
     public var body: some View {
         VStack(spacing: 12) {
-            if account.entitlement.source == .polar, account.entitlement.active {
+            if subscription.entitlement.source == .polar, subscription.entitlement.active {
                 // Bought on the website: nothing to buy here.
                 GateButtons {
                     Button {
-                        openURL(account.manageURL)
+                        openURL(subscription.manageURL)
                     } label: {
                         Text("Manage on hugocxl.com").frame(maxWidth: .infinity)
                     }
@@ -52,7 +52,7 @@ public struct SubscriptionGateStoreActions: View {
                     }
                     .buttonStyle(.borderedProminent)
                     .disabled(selected == nil)
-                    if !account.isSignedIn {
+                    if !subscription.isSignedIn {
                         Button {
                             signIn(thenSubscribe: false)
                         } label: {
@@ -65,7 +65,7 @@ public struct SubscriptionGateStoreActions: View {
                         Text("Restore Purchases").frame(maxWidth: .infinity)
                     }
                 }
-                .disabled(isWorking || account.isRefreshing)
+                .disabled(isWorking || subscription.isRefreshing)
             }
             GateStatus(message: message, status: status)
         }
@@ -118,14 +118,14 @@ public struct SubscriptionGateStoreActions: View {
     }
 
     private var status: String {
-        if account.entitlement.source == .polar, account.entitlement.active {
+        if subscription.entitlement.source == .polar, subscription.entitlement.active {
             return "You subscribed on hugocxl.com, so there is nothing to buy here."
         }
         if let selected, let period = selected.subscription?.subscriptionPeriod {
             return
                 "\(Self.priceLabel(selected)). Renews automatically every \(Self.label(period)) until you cancel, at least a day before it renews, in your App Store account."
         }
-        return SubscriptionGateActions.status(email: account.user?.email, isSignedIn: account.isSignedIn, app: app)
+        return SubscriptionGateActions.status(email: subscription.user?.email, isSignedIn: subscription.isSignedIn, app: app)
     }
 
     static func planName(_ product: Product) -> String {
@@ -166,18 +166,18 @@ public struct SubscriptionGateStoreActions: View {
 
     private func subscribe() {
         guard let product = selected else { return }
-        guard account.isSignedIn else {
+        guard subscription.isSignedIn else {
             // Purchases belong to the account, so it comes first.
             signIn(thenSubscribe: true)
             return
         }
         run {
             do {
-                if try await account.purchase(product) == .pending {
+                if try await subscription.purchase(product) == .pending {
                     message = "Your purchase is waiting for approval. It unlocks as soon as it's approved."
                 }
             } catch is URLError {
-                // The App Store charged, but the account service didn't answer. The transaction
+                // The App Store charged, but the subscription service didn't answer. The transaction
                 // stays unfinished, so it is linked again on the next launch or restore.
                 message =
                     "Your purchase went through, but hugocxl.com couldn't be reached to activate it. It activates on its own once it can, or use Restore Purchases."
@@ -188,20 +188,20 @@ public struct SubscriptionGateStoreActions: View {
     private func signIn(thenSubscribe: Bool) {
         run {
             let credential = try await appleSignIn.start()
-            try await account.signIn(identityToken: credential.token, nonce: credential.nonce)
-            if thenSubscribe, !account.isSubscribed { subscribe() }
+            try await subscription.signIn(identityToken: credential.token, nonce: credential.nonce)
+            if thenSubscribe, !subscription.isSubscribed { subscribe() }
         }
     }
 
     private func restore() {
-        guard account.isSignedIn else {
+        guard subscription.isSignedIn else {
             message = "Sign in with Apple first, so your purchase can be linked to your account."
             return
         }
         run {
-            try await account.restorePurchases()
-            try await account.refresh()
-            if !account.isSubscribed { message = "No active subscription was found for this Apple Account." }
+            try await subscription.restorePurchases()
+            try await subscription.refresh()
+            if !subscription.isSubscribed { message = "No active subscription was found for this Apple Account." }
         }
     }
 
@@ -226,7 +226,7 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate {
     private var controller: ASAuthorizationController?
 
     func start() async throws -> (token: Data, nonce: String) {
-        let nonce = HugoAccount.makeNonce()
+        let nonce = HugoSubscription.makeNonce()
         let request = ASAuthorizationAppleIDProvider().createRequest()
         request.requestedScopes = [.email]
         request.nonce = nonce.hashed
@@ -250,7 +250,7 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate {
             if let token {
                 finish(.success((token, nonce)))
             } else {
-                finish(.failure(AccountError.invalidResponse))
+                finish(.failure(SubscriptionError.invalidResponse))
             }
         }
     }
@@ -260,7 +260,7 @@ final class AppleSignIn: NSObject, ASAuthorizationControllerDelegate {
     ) {
         let cancelled = (error as? ASAuthorizationError)?.code == .canceled
         Task { @MainActor in
-            finish(.failure(cancelled ? AccountError.cancelled : AccountError.server(
+            finish(.failure(cancelled ? SubscriptionError.cancelled : SubscriptionError.server(
                 code: "apple_sign_in", message: "Sign in with Apple didn't work. Try again.")))
         }
     }

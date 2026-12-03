@@ -4,7 +4,7 @@ import StoreKit
 /// App Store purchases tied to the account, for iOS apps that must use in-app purchase.
 /// The account id travels with the purchase as `appAccountToken`, so the server can match it
 /// to the account and the same subscription unlocks every app and the website.
-extension HugoAccount {
+extension HugoSubscription {
     struct TransactionBody: Encodable {
         let transaction_id: String
         let bundle_id: String
@@ -18,13 +18,13 @@ extension HugoAccount {
 
     /// Buys a subscription product. Sign in first: purchases are always tied to an account.
     public func purchase(_ product: Product) async throws -> PurchaseResult {
-        guard let user, let token = UUID(uuidString: user.id) else { throw AccountError.signedOut }
+        guard let user, let token = UUID(uuidString: user.id) else { throw SubscriptionError.signedOut }
         if entitlement.active {
-            throw AccountError.server(code: "already_subscribed", message: "You already have an active subscription.")
+            throw SubscriptionError.server(code: "already_subscribed", message: "You already have an active subscription.")
         }
         switch try await product.purchase(options: [.appAccountToken(token)]) {
         case .success(let verification):
-            guard case .verified(let transaction) = verification else { throw AccountError.invalidResponse }
+            guard case .verified(let transaction) = verification else { throw SubscriptionError.invalidResponse }
             try await sync(transaction)
             await transaction.finish()
             return .subscribed
@@ -38,7 +38,7 @@ extension HugoAccount {
     }
 
     /// Keeps renewals, refunds and purchases made elsewhere (Ask to Buy, other devices) in sync.
-    /// Start once at launch: `Task { await account.observeTransactions() }`.
+    /// Start once at launch: `Task { await subscription.observeTransactions() }`.
     public func observeTransactions() async {
         for await verification in Transaction.updates {
             guard case .verified(let transaction) = verification else { continue }
