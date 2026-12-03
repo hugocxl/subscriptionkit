@@ -22,7 +22,7 @@ public struct SubscriptionGateStoreActions: View {
     @State private var message: String?
     @State private var appleSignIn = AppleSignIn()
 
-    /// - Parameter productIDs: The app's products in the hugocxl.me subscription group; the
+    /// - Parameter productIDs: The app's products in the hugocxl.com subscription group; the
     ///   last one is selected first.
     public init(account: HugoAccount, app: HugoApp, productIDs: [String]) {
         self.account = account
@@ -38,7 +38,7 @@ public struct SubscriptionGateStoreActions: View {
                     Button {
                         openURL(account.manageURL)
                     } label: {
-                        Text("Manage on hugocxl.me").frame(maxWidth: .infinity)
+                        Text("Manage on hugocxl.com").frame(maxWidth: .infinity)
                     }
                     .buttonStyle(.borderedProminent)
                 }
@@ -119,7 +119,7 @@ public struct SubscriptionGateStoreActions: View {
 
     private var status: String {
         if account.entitlement.source == .polar, account.entitlement.active {
-            return "You subscribed on hugocxl.me, so there is nothing to buy here."
+            return "You subscribed on hugocxl.com, so there is nothing to buy here."
         }
         if let selected, let period = selected.subscription?.subscriptionPeriod {
             return
@@ -180,7 +180,7 @@ public struct SubscriptionGateStoreActions: View {
                 // The App Store charged, but the account service didn't answer. The transaction
                 // stays unfinished, so it is linked again on the next launch or restore.
                 message =
-                    "Your purchase went through, but hugocxl.me couldn't be reached to activate it. It activates on its own once it can, or use Restore Purchases."
+                    "Your purchase went through, but hugocxl.com couldn't be reached to activate it. It activates on its own once it can, or use Restore Purchases."
             }
         }
     }

@@ -34,7 +34,7 @@ public struct AppRelease: Codable, Equatable, Sendable {
 }
 
 extension HugoAccount {
-    /// Public facts about the newest release of `app` (its id on hugocxl.me, e.g. "filmatte").
+    /// Public facts about the newest release of `app` (its id on hugocxl.com, e.g. "filmatte").
     public func latestRelease(app: String) async throws -> AppRelease {
         try await send("GET", "v1/apps/\(app)/latest", body: nil as [String: String]?, authorized: false)
     }

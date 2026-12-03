@@ -5,9 +5,9 @@ import AppKit
 import UIKit
 #endif
 
-/// One of the apps the hugocxl.me subscription includes.
+/// One of the apps the hugocxl.com subscription includes.
 public struct HugoApp: Identifiable, Hashable, Sendable {
-    /// Its id on hugocxl.me, as `latestRelease(app:)` takes it.
+    /// Its id on hugocxl.com, as `latestRelease(app:)` takes it.
     public let id: String
     public let name: String
     /// Drawn on `tint` until the app's icon is added to `Resources` as `<id>.png`.

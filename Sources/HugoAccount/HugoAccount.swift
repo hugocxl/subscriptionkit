@@ -7,7 +7,7 @@ import AppKit
 import UIKit
 #endif
 
-/// One account and one subscription across every hugocxl.me app.
+/// One account and one subscription across every hugocxl.com app.
 ///
 /// ```swift
 /// let account = HugoAccount(configuration: .init(callbackScheme: "com.hugocxl.filmatte"))
@@ -29,8 +29,8 @@ public final class HugoAccount {
         public var storageKey: String
 
         public init(
-            apiBase: URL = URL(string: "https://api.hugocxl.me")!,
-            accountPage: URL = URL(string: "https://hugocxl.me/account")!,
+            apiBase: URL = URL(string: "https://api.hugocxl.com")!,
+            accountPage: URL = URL(string: "https://hugocxl.com/account")!,
             callbackScheme: String,
             offlineGrace: TimeInterval = 14 * 86_400,
             storageKey: String? = nil

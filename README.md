@@ -1,8 +1,8 @@
 # accountkit
 
-Sign-in, subscription and downloads for hugocxl.me apps.
+Sign-in, subscription and downloads for hugocxl.com apps.
 
-`HugoAccount` connects a Mac or iOS app to the hugocxl.me account: Sign in with Apple, check the subscription (offline for 14 days), buy it through the App Store on iOS, and download the newest release. The service behind it lives at `api.hugocxl.me`.
+`HugoAccount` connects a Mac or iOS app to the hugocxl.com account: Sign in with Apple, check the subscription (offline for 14 days), buy it through the App Store on iOS, and download the newest release. The service behind it lives at `api.hugocxl.com`.
 
 ## Install
 
@@ -18,7 +18,7 @@ let account = HugoAccount(configuration: .init(callbackScheme: "com.hugocxl.film
 try await account.signInWithWeb()        // Mac: Sign in with Apple in a browser sheet
 try await account.refresh()              // on launch and when the app becomes active
 if account.isSubscribed { /* unlock */ }
-account.manageURL                        // hugocxl.me/account, or the App Store for App Store purchases
+account.manageURL                        // hugocxl.com/account, or the App Store for App Store purchases
 
 let release = try await account.latestRelease(app: "filmatte")
 if release.isNewer(than: currentVersion) {

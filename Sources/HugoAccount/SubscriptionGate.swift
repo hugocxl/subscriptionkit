@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The screen every hugocxl.me app shows while it is locked: the app's icon and name, that it
+/// The screen every hugocxl.com app shows while it is locked: the app's icon and name, that it
 /// is included in the subscription, the price, the actions, and the other apps the same
 /// subscription includes.
 ///
@@ -45,10 +45,10 @@ public struct SubscriptionGate<Actions: View, Footer: View>: View {
                 HugoAppIcon(app, size: 112)
                 Text(app.name)
                     .font(.largeTitle.weight(.semibold))
-                Text("Included in the hugocxl.me subscription")
+                Text("Included in the hugocxl.com subscription")
                     .font(.title3)
                 if let price {
-                    Text("\(price), for every hugocxl.me app.")
+                    Text("\(price), for every hugocxl.com app.")
                         .foregroundStyle(.secondary)
                 }
             }
@@ -146,7 +146,7 @@ public struct SubscriptionGateActions: View {
     nonisolated static func status(email: String?, isSignedIn: Bool, app: HugoApp) -> String {
         guard isSignedIn else { return "Already subscribed? Sign in with the Apple Account you subscribed with." }
         let who = email.map { "Signed in as \($0). " } ?? ""
-        return "\(who)Subscribe on hugocxl.me, then come back: \(app.name) checks again when you return."
+        return "\(who)Subscribe on hugocxl.com, then come back: \(app.name) checks again when you return."
     }
 
     private func run(_ work: @escaping @MainActor () async throws -> Void) {
@@ -198,7 +198,7 @@ struct GateStatus: View {
 /// What the gate says about an error; nil when the person cancelled.
 func gateMessage(for error: any Error) -> String? {
     if error as? AccountError == .cancelled { return nil }
-    if error is URLError { return "hugocxl.me can't be reached right now. Try again later." }
+    if error is URLError { return "hugocxl.com can't be reached right now. Try again later." }
     return error.localizedDescription
 }
 

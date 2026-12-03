@@ -61,7 +61,7 @@ import Testing
         let json = """
         {"app":"filmatte","version":"0.94.1","published_at":"2026-12-03T07:24:13Z","notes":"",
          "file_name":"Filmatte.dmg","size":1,"sha256":null,"minimum_system_version":"27.0",
-         "download_url":"https://api.hugocxl.me/v1/downloads/filmatte"}
+         "download_url":"https://api.hugocxl.com/v1/downloads/filmatte"}
         """
         let release = try JSONDecoder.account.decode(AppRelease.self, from: Data(json.utf8))
         #expect(release.isNewer(than: "0.94.0"))
