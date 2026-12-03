@@ -1,0 +1,72 @@
+import Foundation
+import Testing
+@testable import HugoAccount
+
+@Suite struct HugoAccountTests {
+    let day: TimeInterval = 86_400
+
+    func state(active: Bool = true, periodEnd: Date?, verifiedAt: Date) -> CachedState {
+        CachedState(
+            user: AccountUser(id: "u", email: nil),
+            entitlement: Entitlement(
+                active: active, source: .polar, plan: .monthly, status: "active", periodEnd: periodEnd, willRenew: true),
+            verifiedAt: verifiedAt)
+    }
+
+    @Test func subscribedWhileRecentlyVerified() {
+        let now = Date()
+        #expect(state(periodEnd: now + 10 * day, verifiedAt: now - day).isSubscribed(now: now, offlineGrace: 14 * day))
+    }
+
+    @Test func offlineGraceRunsOut() {
+        let now = Date()
+        #expect(!state(periodEnd: now + 30 * day, verifiedAt: now - 15 * day).isSubscribed(now: now, offlineGrace: 14 * day))
+    }
+
+    @Test func endedPeriodEndsAccessEvenOffline() {
+        let now = Date()
+        #expect(!state(periodEnd: now - 4 * day, verifiedAt: now - 5 * day).isSubscribed(now: now, offlineGrace: 14 * day))
+        #expect(state(periodEnd: now - 2 * day, verifiedAt: now - 5 * day).isSubscribed(now: now, offlineGrace: 14 * day))
+    }
+
+    @Test func inactiveIsNeverSubscribed() {
+        let now = Date()
+        #expect(!state(active: false, periodEnd: now + day, verifiedAt: now).isSubscribed(now: now, offlineGrace: 14 * day))
+    }
+
+    @Test func pkceMatchesRFC7636() {
+        #expect(PKCE.challenge(for: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk") == "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM")
+    }
+
+    @Test func decodesServerResponse() throws {
+        let json = """
+        {"user":{"id":"11111111-2222-4333-8444-555555555555","email":null},
+         "entitlement":{"active":true,"source":"appstore","plan":"yearly","status":"active",
+                        "period_end":"2027-12-03T10:00:00.000Z","will_renew":true},
+         "subscriptions":[]}
+        """
+        let me = try JSONDecoder.account.decode(MeResponse.self, from: Data(json.utf8))
+        #expect(me.entitlement.source == .appstore)
+        #expect(me.entitlement.plan == .yearly)
+        #expect(me.entitlement.periodEnd != nil)
+    }
+
+    @Test func nonceHashIsHex() {
+        let nonce = HugoAccount.makeNonce()
+        #expect(nonce.hashed.count == 64)
+        #expect(nonce.hashed == PKCE.sha256Hex(nonce.raw))
+    }
+
+    @Test func comparesVersions() throws {
+        let json = """
+        {"app":"filmatte","version":"0.94.1","published_at":"2026-12-03T07:24:13Z","notes":"",
+         "file_name":"Filmatte.dmg","size":1,"sha256":null,"minimum_system_version":"27.0",
+         "download_url":"https://api.hugocxl.me/v1/downloads/filmatte"}
+        """
+        let release = try JSONDecoder.account.decode(AppRelease.self, from: Data(json.utf8))
+        #expect(release.isNewer(than: "0.94.0"))
+        #expect(release.isNewer(than: "0.9"))
+        #expect(!release.isNewer(than: "0.94.1"))
+        #expect(!release.isNewer(than: "1.0"))
+    }
+}

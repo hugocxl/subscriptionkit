@@ -1,0 +1,254 @@
+import AuthenticationServices
+import Foundation
+import Observation
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+/// One account and one subscription across every hugocxl.me app.
+///
+/// ```swift
+/// let account = HugoAccount(configuration: .init(callbackScheme: "com.hugocxl.filmatte"))
+/// try await account.signInWithWeb()   // Mac apps
+/// account.isSubscribed                // gate paid features
+/// ```
+@MainActor
+@Observable
+public final class HugoAccount {
+    public struct Configuration: Sendable {
+        public var apiBase: URL
+        /// Opened for subscribing and billing outside the App Store.
+        public var accountPage: URL
+        /// URL scheme registered by the app; the server must list `<scheme>://account`.
+        public var callbackScheme: String
+        /// How long the last confirmed subscription keeps working without reaching the server.
+        public var offlineGrace: TimeInterval
+        /// Separates the stored session of each app (and of dev builds).
+        public var storageKey: String
+
+        public init(
+            apiBase: URL = URL(string: "https://api.hugocxl.me")!,
+            accountPage: URL = URL(string: "https://hugocxl.me/account")!,
+            callbackScheme: String,
+            offlineGrace: TimeInterval = 14 * 86_400,
+            storageKey: String? = nil
+        ) {
+            self.apiBase = apiBase
+            self.accountPage = accountPage
+            self.callbackScheme = callbackScheme
+            self.offlineGrace = offlineGrace
+            self.storageKey = storageKey ?? "\(Bundle.main.bundleIdentifier ?? "app").hugo-account"
+        }
+    }
+
+    public let configuration: Configuration
+    public private(set) var user: AccountUser?
+    public private(set) var entitlement: Entitlement = .none
+    public private(set) var isRefreshing = false
+    public private(set) var lastError: AccountError?
+
+    private var verifiedAt: Date?
+    private let keychain: Keychain
+    private let session: URLSession
+    private let defaults: UserDefaults
+
+    public init(configuration: Configuration, session: URLSession = .shared, defaults: UserDefaults = .standard) {
+        self.configuration = configuration
+        self.keychain = Keychain(service: configuration.storageKey)
+        self.session = session
+        self.defaults = defaults
+        if let data = defaults.data(forKey: cacheKey),
+           let cached = try? JSONDecoder.account.decode(CachedState.self, from: data),
+           keychain.read() != nil
+        {
+            user = cached.user
+            entitlement = cached.entitlement
+            verifiedAt = cached.verifiedAt
+        }
+    }
+
+    public var isSignedIn: Bool { user != nil }
+
+    var sessionToken: String? { keychain.read() }
+
+    /// Whether paid features should be unlocked right now, including offline.
+    public var isSubscribed: Bool {
+        guard let user, let verifiedAt else { return false }
+        return CachedState(user: user, entitlement: entitlement, verifiedAt: verifiedAt)
+            .isSubscribed(now: .now, offlineGrace: configuration.offlineGrace)
+    }
+
+    /// Where to manage the subscription: the App Store for App Store purchases, the website otherwise.
+    public var manageURL: URL {
+        entitlement.source == .appstore
+            ? URL(string: "https://apps.apple.com/account/subscriptions")!
+            : configuration.accountPage
+    }
+
+    // MARK: Sign in
+
+    /// Sign in with Apple through the browser sheet. Works in any app, no entitlement needed.
+    public func signInWithWeb() async throws {
+        let verifier = PKCE.verifier()
+        var components = URLComponents(
+            url: configuration.apiBase.appending(path: "v1/auth/apple/start"), resolvingAgainstBaseURL: false)!
+        components.queryItems = [
+            .init(name: "client", value: "app"),
+            .init(name: "redirect_uri", value: "\(configuration.callbackScheme)://account"),
+            .init(name: "code_challenge", value: PKCE.challenge(for: verifier)),
+            .init(name: "code_challenge_method", value: "S256"),
+        ]
+        let callback = try await WebAuthentication.start(url: components.url!, scheme: configuration.callbackScheme)
+        let items = URLComponents(url: callback, resolvingAgainstBaseURL: false)?.queryItems ?? []
+        if let error = items.first(where: { $0.name == "error" })?.value {
+            throw error == "user_cancelled_authorize" ? AccountError.cancelled : AccountError.server(code: error, message: nil)
+        }
+        guard let code = items.first(where: { $0.name == "code" })?.value else { throw AccountError.invalidResponse }
+        let token: TokenResponse = try await send(
+            "POST", "v1/auth/token", body: ["code": code, "code_verifier": verifier], authorized: false)
+        keychain.write(token.token)
+        try await refresh()
+    }
+
+    /// A fresh nonce for a native Sign in with Apple request. Put `hashed` in
+    /// `ASAuthorizationAppleIDRequest.nonce` and pass `raw` to `signIn(identityToken:nonce:)`.
+    public nonisolated static func makeNonce() -> (raw: String, hashed: String) {
+        let raw = PKCE.verifier()
+        return (raw, PKCE.sha256Hex(raw))
+    }
+
+    /// Finishes a native Sign in with Apple (SignInWithAppleButton) on iOS.
+    public func signIn(identityToken: Data, nonce: String) async throws {
+        guard let token = String(data: identityToken, encoding: .utf8) else { throw AccountError.invalidResponse }
+        let response: TokenResponse = try await send(
+            "POST", "v1/auth/apple/native", body: ["identity_token": token, "nonce": nonce], authorized: false)
+        keychain.write(response.token)
+        try await refresh()
+    }
+
+    public func signOut() async {
+        _ = try? await send("POST", "v1/auth/signout", body: [String: String](), as: EmptyResponse.self)
+        clear()
+    }
+
+    /// Deletes the account. Fails while a subscription still renews, with a message saying where to cancel.
+    public func deleteAccount() async throws {
+        _ = try await send("DELETE", "v1/me", body: nil as [String: String]?, as: EmptyResponse.self)
+        clear()
+    }
+
+    // MARK: Status
+
+    /// Asks the server for the current subscription. Call on launch and when the app becomes active.
+    public func refresh() async throws {
+        guard keychain.read() != nil else {
+            clear()
+            return
+        }
+        isRefreshing = true
+        defer { isRefreshing = false }
+        do {
+            let me: MeResponse = try await send("GET", "v1/me", body: nil as [String: String]?)
+            apply(me)
+            lastError = nil
+        } catch AccountError.signedOut {
+            clear()
+            throw AccountError.signedOut
+        } catch let error as AccountError {
+            lastError = error
+            throw error
+        }
+    }
+
+    func apply(_ me: MeResponse) {
+        user = me.user
+        entitlement = me.entitlement
+        verifiedAt = .now
+        let cached = CachedState(user: me.user, entitlement: me.entitlement, verifiedAt: .now)
+        if let data = try? JSONEncoder().encode(cached) { defaults.set(data, forKey: cacheKey) }
+    }
+
+    private func clear() {
+        keychain.delete()
+        defaults.removeObject(forKey: cacheKey)
+        user = nil
+        entitlement = .none
+        verifiedAt = nil
+    }
+
+    private var cacheKey: String { "\(configuration.storageKey).state" }
+
+    // MARK: Networking
+
+    struct EmptyResponse: Decodable {}
+
+    func send<Body: Encodable, Response: Decodable>(
+        _ method: String, _ path: String, body: Body?, authorized: Bool = true, as: Response.Type = Response.self
+    ) async throws -> Response {
+        var request = URLRequest(url: configuration.apiBase.appending(path: path))
+        request.httpMethod = method
+        request.setValue("application/json", forHTTPHeaderField: "accept")
+        if authorized {
+            guard let token = keychain.read() else { throw AccountError.signedOut }
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
+        }
+        if let body {
+            request.setValue("application/json", forHTTPHeaderField: "content-type")
+            request.httpBody = try JSONEncoder().encode(body)
+        }
+        let (data, response) = try await session.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw AccountError.invalidResponse }
+        guard (200..<300).contains(http.statusCode) else {
+            if http.statusCode == 401 { throw AccountError.signedOut }
+            let error = try? JSONDecoder().decode(ErrorResponse.self, from: data)
+            throw AccountError.server(code: error?.error ?? "http_\(http.statusCode)", message: error?.message)
+        }
+        if Response.self == EmptyResponse.self { return EmptyResponse() as! Response }
+        do {
+            return try JSONDecoder.account.decode(Response.self, from: data)
+        } catch {
+            throw AccountError.invalidResponse
+        }
+    }
+}
+
+@MainActor
+private enum WebAuthentication {
+    static func start(url: URL, scheme: String) async throws -> URL {
+        let provider = AnchorProvider()
+        return try await withCheckedThrowingContinuation { continuation in
+            let session = ASWebAuthenticationSession(url: url, callbackURLScheme: scheme) { url, error in
+                if let url {
+                    continuation.resume(returning: url)
+                } else if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
+                    continuation.resume(throwing: AccountError.cancelled)
+                } else {
+                    continuation.resume(throwing: error ?? AccountError.invalidResponse)
+                }
+            }
+            session.presentationContextProvider = provider
+            session.prefersEphemeralWebBrowserSession = false
+            if !session.start() { continuation.resume(throwing: AccountError.invalidResponse) }
+            Self.retained = (session, provider)
+        }
+    }
+
+    private static var retained: (ASWebAuthenticationSession, AnchorProvider)?
+}
+
+private final class AnchorProvider: NSObject, ASWebAuthenticationPresentationContextProviding {
+    func presentationAnchor(for session: ASWebAuthenticationSession) -> ASPresentationAnchor {
+        MainActor.assumeIsolated {
+            #if os(macOS)
+            NSApplication.shared.keyWindow ?? NSApplication.shared.windows.first ?? ASPresentationAnchor()
+            #else
+            UIApplication.shared.connectedScenes
+                .compactMap { ($0 as? UIWindowScene)?.keyWindow }
+                .first ?? ASPresentationAnchor()
+            #endif
+        }
+    }
+}
+

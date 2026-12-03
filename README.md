@@ -1,0 +1,38 @@
+# accountkit
+
+Sign-in, subscription and downloads for hugocxl.me apps.
+
+`HugoAccount` connects a Mac or iOS app to the hugocxl.me account: Sign in with Apple, check the subscription (offline for 14 days), buy it through the App Store on iOS, and download the newest release. The service behind it lives at `api.hugocxl.me`.
+
+## Install
+
+Swift Package Manager: `https://github.com/hugocxl/accountkit.git`, product `HugoAccount`. Requires macOS 14 or iOS 17.
+
+## Use
+
+```swift
+import HugoAccount
+
+let account = HugoAccount(configuration: .init(callbackScheme: "com.hugocxl.filmatte"))
+
+try await account.signInWithWeb()        // Mac: Sign in with Apple in a browser sheet
+try await account.refresh()              // on launch and when the app becomes active
+if account.isSubscribed { /* unlock */ }
+account.manageURL                        // hugocxl.me/account, or the App Store for App Store purchases
+
+let release = try await account.latestRelease(app: "filmatte")
+if release.isNewer(than: currentVersion) {
+    let dmg = try await account.downloadLatest(app: "filmatte")
+}
+```
+
+- **Mac apps.** Register the URL scheme `com.hugocxl.<app>` in Info.plist. The service must also list `com.hugocxl.<app>://account` as a redirect URI.
+- **iOS apps.**
+  - Sign in: use `SignInWithAppleButton` with `HugoAccount.makeNonce()`, then call `signIn(identityToken:nonce:)`.
+  - Subscriptions: `purchase(_:)` and `restorePurchases()`. Start `observeTransactions()` once at launch.
+  - If `entitlement.source == .polar`, the subscription came from the website, so don't offer an in-app purchase.
+- **Accounts.** `deleteAccount()` is refused while a subscription still renews, with a message saying where to cancel.
+
+## License
+
+MIT
