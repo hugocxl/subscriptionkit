@@ -92,3 +92,22 @@ import Testing
         #expect(account.isSubscribed)
     }
 }
+
+@Suite struct SubscriptionGateTests {
+    @Test func everyAppIsListedOnceWithItsOwnID() {
+        #expect(Set(HugoApp.all.map(\.id)).count == HugoApp.all.count)
+        #expect(HugoApp.all.contains(.filmatte) && HugoApp.all.contains(.macbox))
+        #expect(HugoApp.all.contains(.screenDirector) && HugoApp.all.contains(.superroutine))
+    }
+
+    @Test func bundledIconsAreFoundByAppID() {
+        #expect(HugoApp.screenDirector.iconURL != nil)
+        #expect(HugoApp.macbox.iconURL != nil)
+    }
+
+    @Test func statusSaysWhoIsSignedInAndWhatToDoNext() {
+        #expect(SubscriptionGateActions.status(email: nil, isSignedIn: false, app: .filmatte).hasPrefix("Already subscribed?"))
+        let signedIn = SubscriptionGateActions.status(email: "a@b.c", isSignedIn: true, app: .filmatte)
+        #expect(signedIn.contains("a@b.c") && signedIn.contains("Filmatte checks again"))
+    }
+}

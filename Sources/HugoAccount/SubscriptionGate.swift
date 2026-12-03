@@ -1,0 +1,171 @@
+import SwiftUI
+
+/// The screen every hugocxl.me app shows while it is locked: the app's icon and name, that it
+/// is included in the subscription, the price, the actions, and the other apps the same
+/// subscription includes.
+///
+/// ```swift
+/// SubscriptionGate(account: account, app: .filmatte) {
+///     SettingsLink { Text("Account Settings…") }
+/// }
+/// ```
+///
+/// The default actions are the Mac's: Subscribe on the website, Sign in with Apple in a browser
+/// sheet, and a re-check. An iOS app passes its own `actions` (the App Store purchase, the
+/// native sign-in button and Restore Purchases) and keeps its Terms and Privacy links in `footer`.
+public struct SubscriptionGate<Actions: View, Footer: View>: View {
+    private let app: HugoApp
+    private let price: String?
+    private let actions: Actions
+    private let footer: Footer
+
+    /// - Parameter price: Shown under the title; pass nil when `actions` shows App Store prices.
+    public init(
+        app: HugoApp, price: String? = HugoApp.price,
+        @ViewBuilder actions: () -> Actions, @ViewBuilder footer: () -> Footer
+    ) {
+        self.app = app
+        self.price = price
+        self.actions = actions()
+        self.footer = footer()
+    }
+
+    public var body: some View {
+        #if os(iOS)
+        ScrollView { content.frame(maxWidth: .infinity) }
+            .scrollBounceBehavior(.basedOnSize)
+        #else
+        content.frame(maxWidth: .infinity, maxHeight: .infinity)
+        #endif
+    }
+
+    private var content: some View {
+        VStack(spacing: 24) {
+            VStack(spacing: 8) {
+                HugoAppIcon(app, size: 112)
+                Text(app.name)
+                    .font(.largeTitle.weight(.semibold))
+                Text("Included in the hugocxl.me subscription")
+                    .font(.title3)
+                if let price {
+                    Text("\(price), for every hugocxl.me app.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            actions
+            VStack(spacing: 12) {
+                Text("Also included")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .textCase(.uppercase)
+                HStack(alignment: .top, spacing: 20) {
+                    ForEach(HugoApp.all.filter { $0 != app }) { other in
+                        VStack(spacing: 4) {
+                            HugoAppIcon(other, size: 48)
+                            Text(other.name).font(.caption)
+                        }
+                        .frame(minWidth: 84)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            footer
+        }
+        .multilineTextAlignment(.center)
+        .padding(24)
+    }
+}
+
+extension SubscriptionGate where Actions == SubscriptionGateActions {
+    /// The gate with the Mac's actions: Subscribe on the website, Sign in with Apple, re-check.
+    public init(account: HugoAccount, app: HugoApp, @ViewBuilder footer: () -> Footer) {
+        self.init(app: app, actions: { SubscriptionGateActions(account: account, app: app) }, footer: footer)
+    }
+}
+
+extension SubscriptionGate where Actions == SubscriptionGateActions, Footer == EmptyView {
+    public init(account: HugoAccount, app: HugoApp) {
+        self.init(account: account, app: app) { EmptyView() }
+    }
+}
+
+/// Subscribe on the website, Sign in with Apple, and a re-check for after subscribing, with who
+/// is signed in or what went wrong underneath.
+public struct SubscriptionGateActions: View {
+    private let account: HugoAccount
+    private let app: HugoApp
+    @Environment(\.openURL) private var openURL
+    @State private var isWorking = false
+    @State private var message: String?
+
+    public init(account: HugoAccount, app: HugoApp) {
+        self.account = account
+        self.app = app
+    }
+
+    public var body: some View {
+        VStack(spacing: 12) {
+            VStack(spacing: 8) {
+                Button {
+                    openURL(account.configuration.accountPage)
+                } label: {
+                    Text("Subscribe").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.borderedProminent)
+                .keyboardShortcut(.defaultAction)
+                if account.isSignedIn {
+                    Button {
+                        run {
+                            try await account.refresh()
+                            if !account.isSubscribed { message = "This account has no active subscription yet." }
+                        }
+                    } label: {
+                        Text("Check Again").frame(maxWidth: .infinity)
+                    }
+                } else {
+                    Button {
+                        run { try await account.signInWithWeb() }
+                    } label: {
+                        Label("Sign in with Apple", systemImage: "apple.logo").frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            .controlSize(.large)
+            .disabled(isWorking || account.isRefreshing)
+            .frame(width: 280)
+
+            Group {
+                if let message {
+                    Text(message).foregroundStyle(.red)
+                } else {
+                    Text(Self.status(email: account.user?.email, isSignedIn: account.isSignedIn, app: app))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .font(.callout)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: 380)
+        }
+    }
+
+    /// What the line under the buttons says when nothing went wrong.
+    nonisolated static func status(email: String?, isSignedIn: Bool, app: HugoApp) -> String {
+        guard isSignedIn else { return "Already subscribed? Sign in with the Apple Account you subscribed with." }
+        let who = email.map { "Signed in as \($0). " } ?? ""
+        return "\(who)Subscribe on hugocxl.me, then come back: \(app.name) checks again when you return."
+    }
+
+    private func run(_ work: @escaping @MainActor () async throws -> Void) {
+        isWorking = true
+        message = nil
+        Task {
+            defer { isWorking = false }
+            do {
+                try await work()
+            } catch AccountError.cancelled {
+            } catch {
+                message = error.localizedDescription
+            }
+        }
+    }
+}

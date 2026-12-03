@@ -31,6 +31,7 @@ if release.isNewer(than: currentVersion) {
   - Sign in: use `SignInWithAppleButton` with `HugoAccount.makeNonce()`, then call `signIn(identityToken:nonce:)`.
   - Subscriptions: `purchase(_:)` and `restorePurchases()`. Start `observeTransactions()` once at launch.
   - If `entitlement.source == .polar`, the subscription came from the website, so don't offer an in-app purchase.
+- **The gate.** Every app shows the same screen while it is locked: `SubscriptionGate(account: account, app: .filmatte) { footer }`. It draws the app's icon and name, the price, Subscribe, Sign in with Apple and a re-check, and the other apps the subscription includes. An iOS app passes its own `actions` (App Store purchase, native sign-in, Restore Purchases). `HugoApp.all` lists the apps; add an app's icon as `Sources/HugoAccount/Resources/<id>.png` (256 px), otherwise a tile with its symbol is drawn.
 - **Accounts.** `deleteAccount()` is refused while a subscription still renews, with a message saying where to cancel.
 
 ## License
