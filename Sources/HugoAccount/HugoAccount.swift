@@ -50,7 +50,7 @@ public final class HugoAccount {
     public private(set) var lastError: AccountError?
 
     private var verifiedAt: Date?
-    private let keychain: Keychain
+    let keychain: Keychain
     private let session: URLSession
     private let defaults: UserDefaults
 
@@ -59,9 +59,10 @@ public final class HugoAccount {
         self.keychain = Keychain(service: configuration.storageKey)
         self.session = session
         self.defaults = defaults
+        // The cache and the keychain token are written and cleared together, so the cache alone
+        // says who is signed in. Reading the keychain here would block the main thread at launch.
         if let data = defaults.data(forKey: cacheKey),
-           let cached = try? JSONDecoder.account.decode(CachedState.self, from: data),
-           keychain.read() != nil
+           let cached = try? JSONDecoder.account.decode(CachedState.self, from: data)
         {
             user = cached.user
             entitlement = cached.entitlement
@@ -70,8 +71,6 @@ public final class HugoAccount {
     }
 
     public var isSignedIn: Bool { user != nil }
-
-    var sessionToken: String? { keychain.read() }
 
     /// Whether paid features should be unlocked right now, including offline.
     public var isSubscribed: Bool {
@@ -143,7 +142,7 @@ public final class HugoAccount {
 
     /// Asks the server for the current subscription. Call on launch and when the app becomes active.
     public func refresh() async throws {
-        guard keychain.read() != nil else {
+        guard await keychain.load() != nil else {
             clear()
             return
         }
@@ -167,7 +166,7 @@ public final class HugoAccount {
         entitlement = me.entitlement
         verifiedAt = .now
         let cached = CachedState(user: me.user, entitlement: me.entitlement, verifiedAt: .now)
-        if let data = try? JSONEncoder().encode(cached) { defaults.set(data, forKey: cacheKey) }
+        if let data = try? JSONEncoder.account.encode(cached) { defaults.set(data, forKey: cacheKey) }
     }
 
     private func clear() {
@@ -191,7 +190,7 @@ public final class HugoAccount {
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "accept")
         if authorized {
-            guard let token = keychain.read() else { throw AccountError.signedOut }
+            guard let token = await keychain.load() else { throw AccountError.signedOut }
             request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
         }
         if let body {

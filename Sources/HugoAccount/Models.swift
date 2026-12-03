@@ -72,11 +72,28 @@ struct CachedState: Codable, Equatable {
     }
 }
 
+extension JSONEncoder {
+    /// Writes dates the way the server sends them, so `JSONDecoder.account` reads the cache back.
+    static let account: JSONEncoder = {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .custom { date, encoder in
+            let formatter = ISO8601DateFormatter()
+            formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            var container = encoder.singleValueContainer()
+            try container.encode(formatter.string(from: date))
+        }
+        return encoder
+    }()
+}
+
 extension JSONDecoder {
     static let account: JSONDecoder = {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
-            let string = try decoder.singleValueContainer().decode(String.self)
+            let container = try decoder.singleValueContainer()
+            // Caches written by accountkit before ISO dates stored seconds since 2001.
+            if let seconds = try? container.decode(Double.self) { return Date(timeIntervalSinceReferenceDate: seconds) }
+            let string = try container.decode(String.self)
             let formatter = ISO8601DateFormatter()
             formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
             if let date = formatter.date(from: string) { return date }

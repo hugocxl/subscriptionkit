@@ -69,4 +69,26 @@ import Testing
         #expect(!release.isNewer(than: "0.94.1"))
         #expect(!release.isNewer(than: "1.0"))
     }
+
+    @Test func cacheSurvivesARelaunch() throws {
+        let saved = state(periodEnd: Date(timeIntervalSince1970: 1_800_000_000.5), verifiedAt: Date(timeIntervalSince1970: 1_790_000_000.25))
+        let data = try JSONEncoder.account.encode(saved)
+        #expect(try JSONDecoder.account.decode(CachedState.self, from: data) == saved)
+    }
+
+    @Test func readsCachesWrittenWithNumericDates() throws {
+        let saved = state(periodEnd: Date(timeIntervalSinceReferenceDate: 900_000_000), verifiedAt: Date(timeIntervalSinceReferenceDate: 800_000_000))
+        let data = try JSONEncoder().encode(saved)
+        #expect(try JSONDecoder.account.decode(CachedState.self, from: data) == saved)
+    }
+
+    @MainActor @Test func restoresCachedAccountOnLaunch() throws {
+        let defaults = UserDefaults(suiteName: "accountkit-tests-\(UUID())")!
+        let config = HugoAccount.Configuration(callbackScheme: "test", storageKey: "accountkit-tests")
+        let saved = state(periodEnd: .now + 10 * day, verifiedAt: .now - day)
+        defaults.set(try JSONEncoder.account.encode(saved), forKey: "accountkit-tests.state")
+        let account = HugoAccount(configuration: config, defaults: defaults)
+        #expect(account.isSignedIn)
+        #expect(account.isSubscribed)
+    }
 }

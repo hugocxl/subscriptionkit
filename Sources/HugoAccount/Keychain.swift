@@ -5,6 +5,11 @@ import Security
 struct Keychain: Sendable {
     let service: String
 
+    /// Reads the token off the main thread: a keychain read can block, for example on an access prompt.
+    func load() async -> String? {
+        await Task.detached(priority: .userInitiated) { read() }.value
+    }
+
     func read() -> String? {
         var item: CFTypeRef?
         let status = SecItemCopyMatching(

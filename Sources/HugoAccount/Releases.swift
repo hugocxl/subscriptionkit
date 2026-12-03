@@ -41,7 +41,7 @@ extension HugoAccount {
 
     /// Downloads the newest installer to a temporary file. Needs an active subscription.
     public func downloadLatest(app: String) async throws -> URL {
-        guard let token = sessionToken else { throw AccountError.signedOut }
+        guard let token = await keychain.load() else { throw AccountError.signedOut }
         var request = URLRequest(url: configuration.apiBase.appending(path: "v1/downloads/\(app)"))
         request.setValue("Bearer \(token)", forHTTPHeaderField: "authorization")
         let (file, response) = try await URLSession.shared.download(for: request, delegate: DropAuthorizationOnRedirect())
