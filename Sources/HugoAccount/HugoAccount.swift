@@ -50,6 +50,8 @@ public final class HugoAccount {
     public private(set) var lastError: AccountError?
 
     private var verifiedAt: Date?
+    /// Bumped whenever a session is stored, so a check that started earlier never clears a newer sign-in.
+    private var sessionGeneration = 0
     let keychain: Keychain
     private let session: URLSession
     private let defaults: UserDefaults
@@ -107,7 +109,7 @@ public final class HugoAccount {
         guard let code = items.first(where: { $0.name == "code" })?.value else { throw AccountError.invalidResponse }
         let token: TokenResponse = try await send(
             "POST", "v1/auth/token", body: ["code": code, "code_verifier": verifier], authorized: false)
-        keychain.write(token.token)
+        store(token.token)
         try await refresh()
     }
 
@@ -123,7 +125,7 @@ public final class HugoAccount {
         guard let token = String(data: identityToken, encoding: .utf8) else { throw AccountError.invalidResponse }
         let response: TokenResponse = try await send(
             "POST", "v1/auth/apple/native", body: ["identity_token": token, "nonce": nonce], authorized: false)
-        keychain.write(response.token)
+        store(response.token)
         try await refresh()
     }
 
@@ -142,8 +144,9 @@ public final class HugoAccount {
 
     /// Asks the server for the current subscription. Call on launch and when the app becomes active.
     public func refresh() async throws {
+        let generation = sessionGeneration
         guard await keychain.load() != nil else {
-            clear()
+            if generation == sessionGeneration { clear() }
             return
         }
         isRefreshing = true
@@ -153,7 +156,7 @@ public final class HugoAccount {
             apply(me)
             lastError = nil
         } catch AccountError.signedOut {
-            clear()
+            if generation == sessionGeneration { clear() }
             throw AccountError.signedOut
         } catch let error as AccountError {
             lastError = error
@@ -167,6 +170,11 @@ public final class HugoAccount {
         verifiedAt = .now
         let cached = CachedState(user: me.user, entitlement: me.entitlement, verifiedAt: .now)
         if let data = try? JSONEncoder.account.encode(cached) { defaults.set(data, forKey: cacheKey) }
+    }
+
+    private func store(_ token: String) {
+        keychain.write(token)
+        sessionGeneration += 1
     }
 
     private func clear() {
