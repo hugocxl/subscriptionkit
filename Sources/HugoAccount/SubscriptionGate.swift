@@ -105,7 +105,7 @@ public struct SubscriptionGateActions: View {
 
     public var body: some View {
         VStack(spacing: 12) {
-            VStack(spacing: 8) {
+            GateButtons {
                 Button {
                     openURL(account.configuration.accountPage)
                 } label: {
@@ -130,21 +130,10 @@ public struct SubscriptionGateActions: View {
                     }
                 }
             }
-            .controlSize(.large)
             .disabled(isWorking || account.isRefreshing)
-            .frame(width: 280)
-
-            Group {
-                if let message {
-                    Text(message).foregroundStyle(.red)
-                } else {
-                    Text(Self.status(email: account.user?.email, isSignedIn: account.isSignedIn, app: app))
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .font(.callout)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: 380)
+            GateStatus(
+                message: message,
+                status: Self.status(email: account.user?.email, isSignedIn: account.isSignedIn, app: app))
         }
     }
 
@@ -162,12 +151,48 @@ public struct SubscriptionGateActions: View {
             defer { isWorking = false }
             do {
                 try await work()
-            } catch AccountError.cancelled {
             } catch {
-                message = error.localizedDescription
+                message = gateMessage(for: error)
             }
         }
     }
+}
+
+/// The gate's buttons, the same in every app: large, one width, stacked.
+struct GateButtons<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(spacing: 8) { content }
+            .controlSize(.large)
+            .frame(maxWidth: 280)
+    }
+}
+
+/// The line under the buttons: what went wrong, or what to do next.
+struct GateStatus: View {
+    var message: String?
+    var status: String
+
+    var body: some View {
+        Group {
+            if let message {
+                Text(message).foregroundStyle(.red)
+            } else {
+                Text(status).foregroundStyle(.secondary)
+            }
+        }
+        .font(.callout)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: 380)
+    }
+}
+
+/// What the gate says about an error; nil when the person cancelled.
+func gateMessage(for error: any Error) -> String? {
+    if error as? AccountError == .cancelled { return nil }
+    if error is URLError { return "hugocxl.me can't be reached right now. Try again later." }
+    return error.localizedDescription
 }
 
 /// `SubscriptionGate` under a name no app model collides with: apps that have their own
