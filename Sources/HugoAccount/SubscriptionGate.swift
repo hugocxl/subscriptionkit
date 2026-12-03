@@ -69,7 +69,12 @@ public struct SubscriptionGate<Actions: View, Footer: View>: View {
                     }
                 }
             }
-            footer
+            // Links under the screen look the same whatever the app puts there.
+            #if os(macOS)
+            footer.font(.callout).buttonStyle(.link)
+            #else
+            footer.font(.callout)
+            #endif
         }
         .multilineTextAlignment(.center)
         .padding(24)
