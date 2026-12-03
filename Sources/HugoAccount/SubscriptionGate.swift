@@ -168,7 +168,9 @@ struct GateButtons<Content: View>: View {
     @ViewBuilder var content: Content
 
     var body: some View {
+        // Bordered by name: iOS would otherwise draw every button but the prominent one as a link.
         VStack(spacing: 8) { content }
+            .buttonStyle(.bordered)
             .controlSize(.large)
             .frame(maxWidth: 280)
     }
