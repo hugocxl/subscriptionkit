@@ -17,14 +17,13 @@ public struct HugoApp: Identifiable, Hashable, Sendable {
     enum Tint: Sendable { case indigo, blue, orange, red }
 
     public static let filmatte = HugoApp(id: "filmatte", name: "Filmatte", symbol: "film", tint: .indigo)
-    public static let screenDirector = HugoApp(
-        id: "screen-director", name: "Screen Director", symbol: "camera.aperture", tint: .blue)
+    public static let screencap = HugoApp(id: "screencap", name: "Screencap", symbol: "camera.aperture", tint: .blue)
     public static let superroutine = HugoApp(
         id: "superroutine", name: "SuperRoutine", symbol: "sun.horizon.fill", tint: .orange)
     public static let macbox = HugoApp(id: "macbox", name: "MacBox", symbol: "gamecontroller.fill", tint: .red)
 
     /// Every app in the subscription, in the order the gate lists them.
-    public static let all: [HugoApp] = [.filmatte, .screenDirector, .superroutine, .macbox]
+    public static let all: [HugoApp] = [.filmatte, .screencap, .superroutine, .macbox]
 
     /// The subscription's price outside the App Store.
     public static let price = "€2.99 a month or €29 a year"

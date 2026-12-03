@@ -97,11 +97,11 @@ import Testing
     @Test func everyAppIsListedOnceWithItsOwnID() {
         #expect(Set(HugoApp.all.map(\.id)).count == HugoApp.all.count)
         #expect(HugoApp.all.contains(.filmatte) && HugoApp.all.contains(.macbox))
-        #expect(HugoApp.all.contains(.screenDirector) && HugoApp.all.contains(.superroutine))
+        #expect(HugoApp.all.contains(.screencap) && HugoApp.all.contains(.superroutine))
     }
 
     @Test func bundledIconsAreFoundByAppID() {
-        #expect(HugoApp.screenDirector.iconURL != nil)
+        #expect(HugoApp.screencap.iconURL != nil)
         #expect(HugoApp.macbox.iconURL != nil)
     }
 
