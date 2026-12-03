@@ -169,3 +169,7 @@ public struct SubscriptionGateActions: View {
         }
     }
 }
+
+/// `SubscriptionGate` under a name no app model collides with: apps that have their own
+/// `SubscriptionGate` type (a rule, a store) use this one.
+public typealias HugoSubscriptionGate<Actions: View, Footer: View> = SubscriptionGate<Actions, Footer>
