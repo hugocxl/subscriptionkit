@@ -1,0 +1,24 @@
+name: Release
+
+# Every push to main is a release: the version on top of CHANGELOG.md is tagged and published
+# as a GitHub release (CI writes the version itself when a push arrives without one).
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: subscriptionkit-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    permissions:
+      contents: write
+      actions: write
+    uses: hugocxl/workflows/.github/workflows/reusable-release-tag.yml@baee73ee3a484d656d1b270ae134c43f13990408 # main, 2026-12-04
+    with:
+      app-name: SubscriptionKit
+    secrets: inherit

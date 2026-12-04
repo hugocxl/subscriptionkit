@@ -37,3 +37,8 @@ if release.isNewer(than: currentVersion) {
 ## License
 
 MIT
+
+## Releases
+
+Every push to `main` is released. Commit messages read `<Added|Changed|Removed|Improved|Fixed>: <One user-facing sentence.>`;
+after `git config core.hooksPath .githooks`, the commit-msg hook adds each commit's version to `CHANGELOG.md`.
